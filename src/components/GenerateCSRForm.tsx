@@ -16,6 +16,7 @@ import { type FieldErrors, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { parseInvokeError } from "@/csr/invoke-error";
+import { PROFILE_LABELS, PROFILES, type Profile } from "@/csr/profile";
 import {
 	type CSRGenerationParams,
 	csrParamsOf,
@@ -29,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { PKCS11Slot, PrivateKeyWithCSR } from "@/models";
 import { Button } from "./ui/button";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "./ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "./ui/form";
 import { Input } from "./ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -38,13 +39,17 @@ type DownloadedStatus = {
 	csr: boolean;
 };
 
+const publicKeySha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
+
 const generatedPrivateKeyWithCSRSchema = z.object({
 	base64_private_key_pem: z.string(),
 	base64_csr_pem: z.string(),
+	public_key_sha256: publicKeySha256Schema,
 });
 
 const generatedCSROnlySchema = z.object({
 	base64_csr_pem: z.string(),
+	public_key_sha256: publicKeySha256Schema,
 });
 
 const slotsSchema = z.array(
@@ -58,6 +63,9 @@ const slotsSchema = z.array(
 		login_required: z.boolean(),
 	}),
 );
+
+// Valores que el usuario no escribe: se ven apagados y no reciben foco.
+const FIXED_VALUE_CLASS = "cursor-default border-dashed bg-muted/20 text-muted-foreground focus-visible:ring-0";
 
 const advancedFields: ReadonlyArray<keyof FormValues> = ["modulusLength", "driverPath", "slotId", "pin", "keyLabel"];
 
@@ -95,14 +103,16 @@ export function GenerateCSRForm({
 		resolver: zodResolver(formSchema),
 		mode: "onTouched",
 		defaultValues: {
+			profile: "automatedAgent",
 			country: "PE",
 			region: "",
 			province: "",
 			district: "",
-			organization: "",
-			organizationUnit: "",
 			street: "",
 			email: "",
+			organization: "",
+			ruc: "",
+			area: "",
 			commonName: "",
 			modulusLength: "2048",
 			pkcs11Enabled: false,
@@ -128,6 +138,8 @@ export function GenerateCSRForm({
 		return () => subscription.unsubscribe();
 	}, [form]);
 
+	const profile = form.watch("profile");
+	const organization = form.watch("organization");
 	const pkcs11Enabled = form.watch("pkcs11Enabled");
 	const driverPath = form.watch("driverPath");
 
@@ -156,7 +168,7 @@ export function GenerateCSRForm({
 	}
 
 	function reportFailure(title: string, error: unknown) {
-		const failure = parseInvokeError(error);
+		const failure = parseInvokeError(error, form.getValues("profile"));
 		if (failure.kind === "field") {
 			revealFieldsWithErrors([failure.field]);
 			form.setError(failure.field, { type: "server", message: failure.message }, { shouldFocus: true });
@@ -190,7 +202,7 @@ export function GenerateCSRForm({
 		}
 	}
 
-	async function generateCSR(data: CSRGenerationParams) {
+	async function generateCSR(requestedProfile: Profile, data: CSRGenerationParams) {
 		setIsGenerating(true);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -198,8 +210,10 @@ export function GenerateCSRForm({
 			const response = generatedPrivateKeyWithCSRSchema.parse(await invoke("generate_csr", { data }));
 
 			setPrivateKeyWithCSR({
+				profile: requestedProfile,
 				privateKeyPem: globalThis.atob(response.base64_private_key_pem),
 				csrPem: globalThis.atob(response.base64_csr_pem),
+				publicKeySha256: response.public_key_sha256,
 				generatedAt: new Date(),
 			});
 
@@ -214,7 +228,7 @@ export function GenerateCSRForm({
 		}
 	}
 
-	async function generateCSRPkcs11(data: PKCS11CSRGenerationParams) {
+	async function generateCSRPkcs11(requestedProfile: Profile, data: PKCS11CSRGenerationParams) {
 		setIsGenerating(true);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -222,8 +236,10 @@ export function GenerateCSRForm({
 			const response = generatedCSROnlySchema.parse(await invoke("generate_csr_pkcs11", { data }));
 
 			setPrivateKeyWithCSR({
+				profile: requestedProfile,
 				privateKeyPem: null,
 				csrPem: globalThis.atob(response.base64_csr_pem),
+				publicKeySha256: response.public_key_sha256,
 				generatedAt: new Date(),
 			});
 
@@ -240,9 +256,9 @@ export function GenerateCSRForm({
 
 	async function onSubmit(values: FormValues) {
 		if (values.pkcs11Enabled) {
-			await generateCSRPkcs11(pkcs11ParamsOf(values));
+			await generateCSRPkcs11(values.profile, pkcs11ParamsOf(values));
 		} else {
-			await generateCSR(csrParamsOf(values));
+			await generateCSR(values.profile, csrParamsOf(values));
 		}
 		resetDownloadedStatus();
 	}
@@ -250,7 +266,43 @@ export function GenerateCSRForm({
 	return (
 		<Form {...form}>
 			<form className={cn(className, "space-y-6")} onSubmit={form.handleSubmit(onSubmit, onInvalid)}>
-				<div className="grid grid-cols-10 gap-6">
+				<FormField
+					control={form.control}
+					name="profile"
+					render={({ field }) => (
+						<FormItem>
+							<FormLabel>Certificado</FormLabel>
+							<div role="radiogroup" className="grid grid-cols-2 gap-1 rounded-md border p-1">
+								{PROFILES.map((option) => (
+									<label
+										key={option}
+										className="flex cursor-pointer select-none items-center justify-center rounded px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-1 has-focus-visible:ring-ring dark:has-checked:text-gray-100"
+									>
+										<input
+											type="radio"
+											name={field.name}
+											value={option}
+											checked={field.value === option}
+											onChange={() => {
+												field.onChange(option);
+												form.clearErrors("commonName");
+											}}
+											className="sr-only"
+										/>
+										{PROFILE_LABELS[option]}
+									</label>
+								))}
+							</div>
+							<FormDescription>
+								{profile === "automatedAgent"
+									? "Del CSR se usan la llave, el nombre del sistema y el área. El resto sale de tu solicitud."
+									: "Del CSR solo se usa la llave. Los datos del certificado salen de tu solicitud."}
+							</FormDescription>
+						</FormItem>
+					)}
+				/>
+
+				<div className="grid grid-cols-10 items-start gap-6">
 					<FormField
 						control={form.control}
 						name="country"
@@ -258,7 +310,7 @@ export function GenerateCSRForm({
 							<FormItem className="col-span-2">
 								<FormLabel>País</FormLabel>
 								<FormControl>
-									<Input {...field} value="PE" readOnly />
+									<Input {...field} value="PE" readOnly tabIndex={-1} className={FIXED_VALUE_CLASS} />
 								</FormControl>
 								<FormMessage />
 							</FormItem>
@@ -269,9 +321,65 @@ export function GenerateCSRForm({
 						name="commonName"
 						render={({ field }) => (
 							<FormItem className="col-span-8">
-								<FormLabel>Nombre Común</FormLabel>
+								<FormLabel>{profile === "automatedAgent" ? "Nombre del sistema" : "Nombre común"}</FormLabel>
 								<FormControl>
-									<Input {...field} placeholder="FirmEasy" />
+									{profile === "automatedAgent" ? (
+										<Input {...field} placeholder="Facturación - Mi Empresa S.A.C." />
+									) : (
+										<Input
+											value={organization}
+											placeholder="La razón social"
+											readOnly
+											tabIndex={-1}
+											className={FIXED_VALUE_CLASS}
+										/>
+									)}
+								</FormControl>
+								<FormDescription>
+									{profile === "automatedAgent"
+										? "Software o proceso de la organización, no solo la razón social."
+										: "En facturación electrónica es la razón social."}
+								</FormDescription>
+								<FormMessage />
+							</FormItem>
+						)}
+					/>
+				</div>
+				<FormField
+					control={form.control}
+					name="organization"
+					render={({ field }) => (
+						<FormItem>
+							<FormLabel>Razón social</FormLabel>
+							<FormControl>
+								<Input {...field} placeholder="Mi Empresa S.A.C." />
+							</FormControl>
+							<FormMessage />
+						</FormItem>
+					)}
+				/>
+				<div className="grid grid-cols-2 gap-6">
+					<FormField
+						control={form.control}
+						name="ruc"
+						render={({ field }) => (
+							<FormItem>
+								<FormLabel>RUC</FormLabel>
+								<FormControl>
+									<Input {...field} inputMode="numeric" maxLength={11} placeholder="20123456789" />
+								</FormControl>
+								<FormMessage />
+							</FormItem>
+						)}
+					/>
+					<FormField
+						control={form.control}
+						name="area"
+						render={({ field }) => (
+							<FormItem>
+								<FormLabel>Área</FormLabel>
+								<FormControl>
+									<Input {...field} placeholder="Contabilidad" />
 								</FormControl>
 								<FormMessage />
 							</FormItem>
@@ -319,32 +427,6 @@ export function GenerateCSRForm({
 						)}
 					/>
 				</div>
-				<FormField
-					control={form.control}
-					name="organization"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Organización</FormLabel>
-							<FormControl>
-								<Input {...field} placeholder="Girasol S.C.R.L" />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
-				<FormField
-					control={form.control}
-					name="organizationUnit"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Unidad Organizacional</FormLabel>
-							<FormControl>
-								<Input {...field} placeholder="Contabilidad" />
-							</FormControl>
-							<FormMessage />
-						</FormItem>
-					)}
-				/>
 				<FormField
 					control={form.control}
 					name="street"
@@ -409,6 +491,9 @@ export function GenerateCSRForm({
 												</SelectItem>
 											</SelectContent>
 										</Select>
+										<FormDescription>
+											Cada CSR lleva una llave nueva. Una llave ya usada en otra solicitud no se acepta.
+										</FormDescription>
 										<FormMessage />
 									</FormItem>
 								)}

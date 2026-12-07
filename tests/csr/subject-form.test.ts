@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
 	characterCount,
+	commonNameIsOrganizationName,
 	csrParamsOf,
 	type FormValues,
 	fieldsToRevalidate,
 	formSchema,
+	isValidRuc,
 	pkcs11ParamsOf,
+	SYSTEM_NAME_HINT,
 } from "@/csr/subject-form";
-import { aFormValues, aPKCS11FormValues } from "./form-values-mother";
+import { A_VALID_RUC, aFormValues, anElectronicBillingFormValues, aPKCS11FormValues } from "./form-values-mother";
 
 const errorsOf = (values: FormValues, field: keyof FormValues) =>
 	formSchema
@@ -23,8 +26,28 @@ describe("characterCount", () => {
 	});
 });
 
+describe("isValidRuc", () => {
+	it("accepts a RUC whose last digit is the SUNAT check digit", () => {
+		expect(isValidRuc(A_VALID_RUC)).toBe(true);
+	});
+
+	it("rejects a RUC with a wrong check digit", () => {
+		expect(isValidRuc("20605042513")).toBe(false);
+	});
+});
+
+describe("commonNameIsOrganizationName", () => {
+	it("ignores case, accents, spacing and punctuation", () => {
+		expect(commonNameIsOrganizationName("GIRASOL PE SRL", "Girasol P.E. S.R.L.")).toBe(true);
+	});
+
+	it("allows a name that includes the organization name", () => {
+		expect(commonNameIsOrganizationName("Facturación - Girasol P.E. S.R.L.", "Girasol P.E. S.R.L.")).toBe(false);
+	});
+});
+
 describe("formSchema", () => {
-	it("accepts a complete subject", () => {
+	it("accepts a complete automated agent subject", () => {
 		expect(formSchema.safeParse(aFormValues()).success).toBe(true);
 	});
 
@@ -34,12 +57,8 @@ describe("formSchema", () => {
 		expect(parsed.organization).toBe("EMPRESA DE EJEMPLO");
 	});
 
-	it("requires subject fields", () => {
-		expect(errorsOf(aFormValues({ commonName: "   " }), "commonName")).toEqual(["Este campo es requerido"]);
-	});
-
-	it("accepts an organization of exactly 128 characters", () => {
-		expect(errorsOf(aFormValues({ organization: "O".repeat(128) }), "organization")).toEqual([]);
+	it("requires the subject fields", () => {
+		expect(errorsOf(aFormValues({ area: "   " }), "area")).toEqual(["Este campo es requerido"]);
 	});
 
 	it("rejects an organization over 128 characters and says by how much", () => {
@@ -48,10 +67,15 @@ describe("formSchema", () => {
 		]);
 	});
 
-	it("counts after NFC, so a decomposed Ñ is one character", () => {
-		const decomposedEnye = "Ñ";
+	it("limits the area to the 80 characters the request accepts", () => {
+		expect(errorsOf(aFormValues({ area: "A".repeat(80) }), "area")).toEqual([]);
+		expect(errorsOf(aFormValues({ area: "A".repeat(81) }), "area")).toEqual(["Máximo 80 caracteres (tienes 81)"]);
+	});
 
-		expect(errorsOf(aFormValues({ commonName: decomposedEnye.repeat(128) }), "commonName")).toEqual([]);
+	it("counts after NFC, so a decomposed Ñ is one character", () => {
+		const decomposedEnye = "N\u0303";
+
+		expect(errorsOf(aFormValues({ organization: decomposedEnye.repeat(128) }), "organization")).toEqual([]);
 	});
 
 	it("allows a street of up to 256 characters", () => {
@@ -67,6 +91,39 @@ describe("formSchema", () => {
 
 	it("rejects an invalid email", () => {
 		expect(errorsOf(aFormValues({ email: "agente@" }), "email")).toEqual(["El email ingresado no es válido"]);
+	});
+
+	it("asks for the 11 digits of the RUC", () => {
+		expect(errorsOf(aFormValues({ ruc: "2060504251" }), "ruc")).toEqual([
+			"El RUC debe tener 11 dígitos.",
+			"El RUC no es válido. Revisa que esté bien escrito.",
+		]);
+	});
+
+	it("rejects a RUC with a wrong check digit", () => {
+		expect(errorsOf(aFormValues({ ruc: "20605042513" }), "ruc")).toEqual([
+			"El RUC no es válido. Revisa que esté bien escrito.",
+		]);
+	});
+
+	it("requires the system name of an automated agent", () => {
+		expect(errorsOf(aFormValues({ commonName: "   " }), "commonName")).toEqual(["Este campo es requerido"]);
+	});
+
+	it("rejects a system name that is only the organization name", () => {
+		const values = aFormValues({ organization: "Girasol P.E. S.R.L.", commonName: "GIRASOL PE SRL" });
+
+		expect(errorsOf(values, "commonName")).toEqual([SYSTEM_NAME_HINT]);
+	});
+
+	it("does not ask for a system name in electronic billing", () => {
+		expect(formSchema.safeParse(anElectronicBillingFormValues()).success).toBe(true);
+	});
+
+	it("rejects a key size other than 2048 or 3072", () => {
+		expect(errorsOf(aFormValues({ modulusLength: "4096" }), "modulusLength")).toEqual([
+			"El tamaño de clave debe ser 2048 o 3072",
+		]);
 	});
 
 	it("ignores the token fields when PKCS#11 is off", () => {
@@ -108,12 +165,29 @@ describe("fieldsToRevalidate", () => {
 });
 
 describe("csrParamsOf", () => {
-	it("joins region and province into the state attribute", () => {
+	it("builds the automated agent DN as the CA emits it", () => {
 		const params = csrParamsOf(aFormValues({ region: "LIMA", province: "CAÑETE" }));
 
-		expect(params.state).toBe("LIMA-CAÑETE");
-		expect(params.locality).toBe("MIRAFLORES");
-		expect(params.modulusLength).toBe(2048);
+		expect(params).toEqual({
+			country: "PE",
+			state: "LIMA-CAÑETE",
+			locality: "MIRAFLORES",
+			street: "AV. EJEMPLO 123",
+			email: "agente@example.com",
+			commonName: "Facturación - EMPRESA DE EJEMPLO S.A.C.",
+			organizationDocument: `RUC-${A_VALID_RUC}`,
+			organizationArea: "Área-TECNOLOGÍA",
+			organization: "EMPRESA DE EJEMPLO S.A.C.",
+			modulusLength: 2048,
+		});
+	});
+
+	it("uses the organization name as CN, the bare RUC and an unaccented Area- in electronic billing", () => {
+		const params = csrParamsOf(anElectronicBillingFormValues({ commonName: "ignorado" }));
+
+		expect(params.commonName).toBe("EMPRESA DE EJEMPLO S.A.C.");
+		expect(params.organizationDocument).toBe(A_VALID_RUC);
+		expect(params.organizationArea).toBe("Area-TECNOLOGÍA");
 	});
 });
 

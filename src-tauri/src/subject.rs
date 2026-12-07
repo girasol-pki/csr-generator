@@ -1,41 +1,147 @@
+use openssl::{asn1::Asn1Type, nid::Nid};
+
 use crate::generation_error::{Field, GenerationError};
 
+// El DN que emite la CA para agente automatizado y facturación electrónica, en su orden. El
+// formulario compone los valores de cada perfil (CN, y los OU de RUC y área).
 pub struct Subject<'a> {
     pub country: &'a str,
     pub state: &'a str,
     pub locality: &'a str,
-    pub organization: &'a str,
-    pub organization_unit: &'a str,
     pub street: &'a str,
     pub email: &'a str,
     pub common_name: &'a str,
+    pub organization_document: &'a str,
+    pub organization_area: &'a str,
+    pub organization: &'a str,
 }
 
-impl Subject<'_> {
-    // Límites por atributo acordados con girasol-ec (EJBCA no impone ninguno), en caracteres
-    // (puntos de código), no bytes. Se validan antes de generar nada: en el flujo PKCS#11
-    // evita crear una llave en el token para un CSR que no se va a poder usar.
-    pub fn validate(&self) -> Result<(), GenerationError> {
-        let attributes = [
-            (Field::Country, "El país", self.country, 2),
-            (Field::State, "La región y provincia", self.state, 128),
-            (Field::Locality, "El distrito", self.locality, 128),
-            (Field::Organization, "La organización", self.organization, 128),
-            (Field::OrganizationUnit, "La unidad organizacional", self.organization_unit, 128),
-            (Field::Street, "La dirección", self.street, 256),
-            (Field::Email, "El email", self.email, 255),
-            (Field::CommonName, "El nombre común", self.common_name, 128),
-        ];
+pub struct SubjectAttribute<'a> {
+    pub nid: Nid,
+    pub oid: &'static [u64],
+    pub asn1_type: Asn1Type,
+    pub field: Field,
+    pub label: &'static str,
+    pub value: &'a str,
+    pub max_chars: usize,
+}
 
-        for (field, label, value, max) in attributes {
-            let chars = value.chars().count();
+impl<'a> Subject<'a> {
+    // Límites por atributo acordados con girasol-ec (EJBCA no impone ninguno), en caracteres
+    // (puntos de código), no bytes. Los tipos ASN.1 son los que OpenSSL elegiría por defecto.
+    pub fn attributes(&self) -> [SubjectAttribute<'a>; 9] {
+        let attribute = |nid, oid, asn1_type, field, label, value, max_chars| SubjectAttribute {
+            nid,
+            oid,
+            asn1_type,
+            field,
+            label,
+            value,
+            max_chars,
+        };
+        [
+            attribute(
+                Nid::COUNTRYNAME,
+                &[2, 5, 4, 6],
+                Asn1Type::PRINTABLESTRING,
+                Field::Country,
+                "El país",
+                self.country,
+                2,
+            ),
+            attribute(
+                Nid::STATEORPROVINCENAME,
+                &[2, 5, 4, 8],
+                Asn1Type::UTF8STRING,
+                Field::State,
+                "La región y provincia",
+                self.state,
+                128,
+            ),
+            attribute(
+                Nid::LOCALITYNAME,
+                &[2, 5, 4, 7],
+                Asn1Type::UTF8STRING,
+                Field::Locality,
+                "El distrito",
+                self.locality,
+                128,
+            ),
+            attribute(
+                Nid::STREETADDRESS,
+                &[2, 5, 4, 9],
+                Asn1Type::UTF8STRING,
+                Field::Street,
+                "La dirección",
+                self.street,
+                256,
+            ),
+            attribute(
+                Nid::PKCS9_EMAILADDRESS,
+                &[1, 2, 840, 113_549, 1, 9, 1],
+                Asn1Type::IA5STRING,
+                Field::Email,
+                "El email",
+                self.email,
+                255,
+            ),
+            attribute(
+                Nid::COMMONNAME,
+                &[2, 5, 4, 3],
+                Asn1Type::UTF8STRING,
+                Field::CommonName,
+                "El nombre común",
+                self.common_name,
+                128,
+            ),
+            attribute(
+                Nid::ORGANIZATIONALUNITNAME,
+                &[2, 5, 4, 11],
+                Asn1Type::UTF8STRING,
+                Field::OrganizationDocument,
+                "El RUC",
+                self.organization_document,
+                128,
+            ),
+            attribute(
+                Nid::ORGANIZATIONALUNITNAME,
+                &[2, 5, 4, 11],
+                Asn1Type::UTF8STRING,
+                Field::OrganizationArea,
+                "El área",
+                self.organization_area,
+                128,
+            ),
+            attribute(
+                Nid::ORGANIZATIONNAME,
+                &[2, 5, 4, 10],
+                Asn1Type::UTF8STRING,
+                Field::Organization,
+                "La razón social",
+                self.organization,
+                128,
+            ),
+        ]
+    }
+
+    // Se valida antes de generar nada: en el flujo PKCS#11 evita crear una llave en el token para
+    // un CSR que no se va a poder usar.
+    pub fn validate(&self) -> Result<(), GenerationError> {
+        for attribute in self.attributes() {
+            let chars = attribute.value.chars().count();
             if chars == 0 {
-                return Err(GenerationError::field(field, format!("{label} es un campo requerido")));
-            }
-            if chars > max {
                 return Err(GenerationError::field(
-                    field,
-                    format!("{label} supera el máximo de {max} caracteres (tiene {chars})"),
+                    attribute.field,
+                    format!("{} es un campo requerido", attribute.label),
+                ));
+            }
+            if chars > attribute.max_chars {
+                return Err(GenerationError::field(
+                    attribute.field,
+                    format!(
+                        "{} supera el máximo de {} caracteres (tiene {chars})",
+                        attribute.label, attribute.max_chars
+                    ),
                 ));
             }
         }
@@ -58,11 +164,12 @@ mod tests {
             country: "PE",
             state: "Lima-Lima",
             locality: "San Isidro",
-            organization: "Girasol S.C.R.L",
-            organization_unit: "Contabilidad",
             street: "Av. Javier Prado Este 1234",
             email: "usuario@dominio.com",
-            common_name: "FirmEasy",
+            common_name: "Facturación - Girasol S.C.R.L",
+            organization_document: "RUC-20605042512",
+            organization_area: "Área-Contabilidad",
+            organization: "Girasol S.C.R.L",
         }
     }
 
@@ -90,7 +197,7 @@ mod tests {
             subject.validate(),
             Err(GenerationError::field(
                 Field::Organization,
-                "La organización supera el máximo de 128 caracteres (tiene 129)",
+                "La razón social supera el máximo de 128 caracteres (tiene 129)"
             ))
         );
     }
@@ -113,11 +220,11 @@ mod tests {
 
     #[test]
     fn rejects_an_empty_attribute() {
-        let subject = Subject { organization_unit: "", ..valid_subject() };
+        let subject = Subject { organization_area: "", ..valid_subject() };
 
         assert_eq!(
             subject.validate(),
-            Err(GenerationError::field(Field::OrganizationUnit, "La unidad organizacional es un campo requerido",))
+            Err(GenerationError::field(Field::OrganizationArea, "El área es un campo requerido"))
         );
     }
 
@@ -127,7 +234,7 @@ mod tests {
 
         assert_eq!(
             subject.validate(),
-            Err(GenerationError::field(Field::Email, "El email solo puede contener caracteres ASCII",))
+            Err(GenerationError::field(Field::Email, "El email solo puede contener caracteres ASCII"))
         );
     }
 }

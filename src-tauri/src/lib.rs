@@ -1,5 +1,6 @@
 mod commands;
 mod generation_error;
+mod key;
 mod pkcs11;
 mod save_pem;
 mod subject;

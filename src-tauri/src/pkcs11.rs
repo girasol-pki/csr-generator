@@ -8,11 +8,12 @@ use cryptoki::{
     types::AuthPin,
 };
 use num_bigint::BigUint;
-use openssl::base64;
+use openssl::{asn1::Asn1Type, base64};
 use serde::{Deserialize, Serialize};
 use yasna::models::ObjectIdentifier;
 
 use crate::generation_error::{Field, GenerationError};
+use crate::key::{checked_modulus_length, public_key_sha256, PUBLIC_EXPONENT};
 use crate::subject::Subject;
 
 #[derive(Serialize)]
@@ -42,12 +43,13 @@ pub struct PKCS11CSRGenerationParams {
     pub country: String,
     pub state: String,
     pub locality: String,
-    pub organization: String,
-    pub organization_unit: String,
     pub street: String,
     pub email: String,
     pub common_name: String,
-    pub modulus_length: Option<u32>,
+    pub organization_document: String,
+    pub organization_area: String,
+    pub organization: String,
+    pub modulus_length: u32,
 }
 
 impl PKCS11CSRGenerationParams {
@@ -56,11 +58,12 @@ impl PKCS11CSRGenerationParams {
             country: &self.country,
             state: &self.state,
             locality: &self.locality,
-            organization: &self.organization,
-            organization_unit: &self.organization_unit,
             street: &self.street,
             email: &self.email,
             common_name: &self.common_name,
+            organization_document: &self.organization_document,
+            organization_area: &self.organization_area,
+            organization: &self.organization,
         }
     }
 }
@@ -68,6 +71,7 @@ impl PKCS11CSRGenerationParams {
 #[derive(Serialize)]
 pub struct PKCS11CSRResult {
     pub base64_csr_pem: String,
+    pub public_key_sha256: String,
 }
 
 fn init_pkcs11(driver_path: &str) -> Result<Pkcs11, GenerationError> {
@@ -109,7 +113,9 @@ pub fn list_pkcs11_slots(params: PKCS11SlotsParams) -> Result<Vec<SlotEntry>, Ge
 
 #[tauri::command]
 pub fn generate_csr_pkcs11(data: PKCS11CSRGenerationParams) -> Result<PKCS11CSRResult, GenerationError> {
-    data.subject().validate()?;
+    let subject = data.subject();
+    subject.validate()?;
+    let modulus_bits = checked_modulus_length(data.modulus_length)?;
 
     let pkcs11 = init_pkcs11(&data.driver_path)?;
 
@@ -124,7 +130,6 @@ pub fn generate_csr_pkcs11(data: PKCS11CSRGenerationParams) -> Result<PKCS11CSRR
         .login(UserType::User, Some(&AuthPin::new(data.pin.clone().into())))
         .map_err(|e| GenerationError::field(Field::Pin, format!("PIN incorrecto o login fallido: {e}")))?;
 
-    let modulus_bits = data.modulus_length.unwrap_or(2048);
     let label_bytes = data.key_label.clone().into_bytes();
 
     let public_template = vec![
@@ -154,7 +159,10 @@ pub fn generate_csr_pkcs11(data: PKCS11CSRGenerationParams) -> Result<PKCS11CSRR
 
     let (modulus, public_exponent) = read_rsa_public_components(&session, pub_handle)?;
 
-    let cert_request_info = build_cert_request_info(&data, &modulus, &public_exponent);
+    check_generated_key(&modulus, &public_exponent, modulus_bits)?;
+
+    let spki_der = build_subject_public_key_info_der(&modulus, &public_exponent);
+    let cert_request_info = build_cert_request_info(&subject, &spki_der);
 
     let signature = session
         .sign(&Mechanism::Sha256RsaPkcs, priv_handle, &cert_request_info)
@@ -163,7 +171,10 @@ pub fn generate_csr_pkcs11(data: PKCS11CSRGenerationParams) -> Result<PKCS11CSRR
     let csr_der = build_certification_request(&cert_request_info, &signature);
     let csr_pem = der_to_pem(&csr_der, "CERTIFICATE REQUEST");
 
-    Ok(PKCS11CSRResult { base64_csr_pem: base64::encode_block(csr_pem.as_bytes()) })
+    Ok(PKCS11CSRResult {
+        base64_csr_pem: base64::encode_block(csr_pem.as_bytes()),
+        public_key_sha256: public_key_sha256(&spki_der),
+    })
 }
 
 fn read_rsa_public_components(
@@ -191,40 +202,41 @@ fn read_rsa_public_components(
     Ok((modulus, exponent))
 }
 
+// La plantilla pide el tamaño y el exponente, pero es el token el que genera: si no los respetó, la CA
+// rechazaría el CSR.
+fn check_generated_key(modulus: &BigUint, exponent: &BigUint, modulus_bits: u32) -> Result<(), GenerationError> {
+    if modulus.bits() != u64::from(modulus_bits) {
+        return Err(GenerationError::general(format!(
+            "El token generó una llave de {} bits en vez de {modulus_bits}",
+            modulus.bits()
+        )));
+    }
+    if *exponent != BigUint::from(PUBLIC_EXPONENT) {
+        return Err(GenerationError::general(format!(
+            "El token generó la llave con el exponente {exponent} en vez de {PUBLIC_EXPONENT}"
+        )));
+    }
+    Ok(())
+}
+
 fn oid(parts: &[u64]) -> ObjectIdentifier {
     ObjectIdentifier::new(parts.to_vec())
 }
 
-enum AttrStringType {
-    Printable,
-    Utf8,
-    Ia5,
-}
-
-fn build_subject_name_der(data: &PKCS11CSRGenerationParams) -> Vec<u8> {
-    let entries: Vec<(ObjectIdentifier, &str, AttrStringType)> = vec![
-        (oid(&[2, 5, 4, 6]), data.country.as_str(), AttrStringType::Printable), // C
-        (oid(&[2, 5, 4, 8]), data.state.as_str(), AttrStringType::Utf8),        // ST
-        (oid(&[2, 5, 4, 7]), data.locality.as_str(), AttrStringType::Utf8),     // L
-        (oid(&[2, 5, 4, 10]), data.organization.as_str(), AttrStringType::Utf8), // O
-        (oid(&[2, 5, 4, 11]), data.organization_unit.as_str(), AttrStringType::Utf8), // OU
-        (oid(&[2, 5, 4, 9]), data.street.as_str(), AttrStringType::Utf8),       // street
-        (oid(&[1, 2, 840, 113549, 1, 9, 1]), data.email.as_str(), AttrStringType::Ia5), // emailAddress
-        (oid(&[2, 5, 4, 3]), data.common_name.as_str(), AttrStringType::Utf8),  // CN
-    ];
-
+fn build_subject_name_der(subject: &Subject<'_>) -> Vec<u8> {
     yasna::construct_der(|writer| {
         writer.write_sequence(|writer| {
-            for (attr_oid, value, kind) in &entries {
+            for attribute in subject.attributes() {
                 writer.next().write_set(|writer| {
                     writer.next().write_sequence(|writer| {
-                        writer.next().write_oid(attr_oid);
-                        match kind {
-                            AttrStringType::Printable => {
-                                writer.next().write_printable_string(value);
-                            }
-                            AttrStringType::Utf8 => writer.next().write_utf8_string(value),
-                            AttrStringType::Ia5 => writer.next().write_ia5_string(value),
+                        writer.next().write_oid(&oid(attribute.oid));
+                        let value = writer.next();
+                        if attribute.asn1_type == Asn1Type::PRINTABLESTRING {
+                            value.write_printable_string(attribute.value);
+                        } else if attribute.asn1_type == Asn1Type::IA5STRING {
+                            value.write_ia5_string(attribute.value);
+                        } else {
+                            value.write_utf8_string(attribute.value);
                         }
                     });
                 });
@@ -256,15 +268,14 @@ fn build_subject_public_key_info_der(modulus: &BigUint, exponent: &BigUint) -> V
     })
 }
 
-fn build_cert_request_info(data: &PKCS11CSRGenerationParams, modulus: &BigUint, exponent: &BigUint) -> Vec<u8> {
-    let subject_der = build_subject_name_der(data);
-    let spki_der = build_subject_public_key_info_der(modulus, exponent);
+fn build_cert_request_info(subject: &Subject<'_>, spki_der: &[u8]) -> Vec<u8> {
+    let subject_der = build_subject_name_der(subject);
 
     yasna::construct_der(|writer| {
         writer.write_sequence(|writer| {
             writer.next().write_u8(0); // version v1(0)
             writer.next().write_der(&subject_der);
-            writer.next().write_der(&spki_der);
+            writer.next().write_der(spki_der);
             // attributes [0] IMPLICIT — empty SET wrapped in context tag 0
             writer.next().write_tagged_implicit(yasna::Tag::context(0), |writer| {
                 writer.write_set(|_| {});
@@ -296,4 +307,61 @@ fn der_to_pem(der: &[u8], label: &str) -> String {
     }
     out.push_str(&format!("-----END {label}-----\n"));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_cert_request_info, build_certification_request, check_generated_key, der_to_pem};
+    use crate::subject::Subject;
+    use num_bigint::BigUint;
+    use openssl::{nid::Nid, x509::X509Req};
+
+    fn modulus_of(bits: u64) -> BigUint {
+        (BigUint::from(1u8) << (bits - 1)) + BigUint::from(1u8)
+    }
+
+    #[test]
+    fn accepts_a_key_with_the_requested_size_and_exponent_65537() {
+        assert!(check_generated_key(&modulus_of(2048), &BigUint::from(65_537u32), 2048).is_ok());
+    }
+
+    #[test]
+    fn rejects_a_key_of_another_size() {
+        assert!(check_generated_key(&modulus_of(1024), &BigUint::from(65_537u32), 2048).is_err());
+    }
+
+    #[test]
+    fn rejects_a_key_with_another_exponent() {
+        assert!(check_generated_key(&modulus_of(2048), &BigUint::from(3u32), 2048).is_err());
+    }
+
+    #[test]
+    fn builds_the_same_subject_as_openssl() {
+        let key = openssl::rsa::Rsa::generate(2048).expect("llave");
+        let spki_der = openssl::pkey::PKey::from_rsa(key).expect("pkey").public_key_to_der().expect("SPKI");
+        let subject = Subject {
+            country: "PE",
+            state: "Lima-Lima",
+            locality: "San Isidro",
+            street: "Av. Javier Prado Este 1234",
+            email: "usuario@dominio.com",
+            common_name: "Girasol S.C.R.L",
+            organization_document: "20605042512",
+            organization_area: "Area-Contabilidad",
+            organization: "Girasol S.C.R.L",
+        };
+
+        let info = build_cert_request_info(&subject, &spki_der);
+        let pem = der_to_pem(&build_certification_request(&info, &[0u8; 256]), "CERTIFICATE REQUEST");
+        let csr = X509Req::from_pem(pem.as_bytes()).expect("CSR legible");
+
+        let names: Vec<(Nid, String)> = csr
+            .subject_name()
+            .entries()
+            .map(|entry| (entry.object().nid(), entry.data().to_string().expect("texto").to_string()))
+            .collect();
+        let expected: Vec<(Nid, String)> =
+            subject.attributes().iter().map(|attribute| (attribute.nid, attribute.value.to_string())).collect();
+        assert_eq!(names, expected);
+    }
 }

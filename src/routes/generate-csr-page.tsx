@@ -27,22 +27,15 @@ export function GenerateCSRPage() {
 		setDownloadedStatus(INITIAL_DOWNLOADED_STATUS);
 	};
 
-	useEffect(() => {
-		if (!privateKeyWithCSR) {
-			return;
-		}
-		const needsPrivate = privateKeyWithCSR.privateKeyPem !== null;
-		if (downloadedStatus.csr && (!needsPrivate || downloadedStatus.privateKey)) {
-			setPrivateKeyWithCSR(null);
-		}
-	}, [downloadedStatus, privateKeyWithCSR]);
-
-	// privateKeyWithCSR se limpia al guardar todo: si sigue presente, algo quedó sin guardar.
+	// El resultado queda a la vista después de guardar: en facturación la huella se compara después, en el panel.
 	useEffect(() => {
 		if (!privateKeyWithCSR) {
 			return;
 		}
 		const privateKeyPending = privateKeyWithCSR.privateKeyPem !== null && !downloadedStatus.privateKey;
+		if (!privateKeyPending && downloadedStatus.csr) {
+			return;
+		}
 		const message = privateKeyPending
 			? "Aún no guardas la Private Key. Si cierras ahora se perderá y el certificado que solicites con este CSR no servirá."
 			: "Aún no guardas el CSR. Si cierras ahora tendrás que generar uno nuevo.";
@@ -68,7 +61,7 @@ export function GenerateCSRPage() {
 			<div className="mb-10">
 				<h1 className="text-primary font-bold text-2xl text-center mb-2">Generador de CSR</h1>
 				<p className="text-center">
-					Genera un CSR para solicitar un certificado de agente automatizado de la autoridad de certificación FirmEasy
+					Genera la llave y el CSR para tu certificado de agente automatizado o de facturación electrónica de FirmEasy
 				</p>
 			</div>
 			<div className="flex gap-10">
