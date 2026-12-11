@@ -89,6 +89,20 @@ describe("formSchema", () => {
 		expect(errorsOf(values, "province")).toEqual(["Región y provincia juntas: máximo 128 caracteres (tienen 129)"]);
 	});
 
+	it("rejects a hyphen in the region, where it would split ST in the wrong place", () => {
+		expect(errorsOf(aFormValues({ region: "Lima-Norte" }), "region")).toEqual(["La región no puede llevar guion"]);
+	});
+
+	it("rejects a hyphen in the region in electronic billing too", () => {
+		expect(errorsOf(anElectronicBillingFormValues({ region: "Lima-Norte" }), "region")).toEqual([
+			"La región no puede llevar guion",
+		]);
+	});
+
+	it("allows a hyphen in the province", () => {
+		expect(errorsOf(aFormValues({ province: "Daniel Alcides Carrión-Norte" }), "province")).toEqual([]);
+	});
+
 	it("rejects an invalid email", () => {
 		expect(errorsOf(aFormValues({ email: "agente@" }), "email")).toEqual(["El email ingresado no es válido"]);
 	});

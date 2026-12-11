@@ -127,7 +127,8 @@ export const formSchema = z
 	.object({
 		profile: z.enum(PROFILES),
 		country: z.string().length(2),
-		region: subjectText(MAX_CHARS.region),
+		// ST es «región-provincia» y se lee partiéndolo en el primer guion: la región no puede llevar uno.
+		region: subjectText(MAX_CHARS.region).refine((value) => !value.includes("-"), "La región no puede llevar guion"),
 		province: subjectText(MAX_CHARS.province),
 		district: subjectText(MAX_CHARS.district),
 		street: subjectText(MAX_CHARS.street),
