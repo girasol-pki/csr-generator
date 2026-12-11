@@ -13,7 +13,7 @@ export const aFormValues = (overrides: Partial<FormValues> = {}): FormValues => 
 	organization: "EMPRESA DE EJEMPLO S.A.C.",
 	ruc: A_VALID_RUC,
 	area: "TECNOLOGÍA",
-	commonName: "Facturación - EMPRESA DE EJEMPLO S.A.C.",
+	commonName: "Planillas - EMPRESA DE EJEMPLO S.A.C.",
 	modulusLength: "2048",
 	pkcs11Enabled: false,
 	driverPath: "",

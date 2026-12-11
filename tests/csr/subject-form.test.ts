@@ -42,7 +42,7 @@ describe("commonNameIsOrganizationName", () => {
 	});
 
 	it("allows a name that includes the organization name", () => {
-		expect(commonNameIsOrganizationName("Facturación - Girasol P.E. S.R.L.", "Girasol P.E. S.R.L.")).toBe(false);
+		expect(commonNameIsOrganizationName("Planillas - Girasol P.E. S.R.L.", "Girasol P.E. S.R.L.")).toBe(false);
 	});
 });
 
@@ -188,7 +188,7 @@ describe("csrParamsOf", () => {
 			locality: "MIRAFLORES",
 			street: "AV. EJEMPLO 123",
 			email: "agente@example.com",
-			commonName: "Facturación - EMPRESA DE EJEMPLO S.A.C.",
+			commonName: "Planillas - EMPRESA DE EJEMPLO S.A.C.",
 			organizationDocument: `RUC-${A_VALID_RUC}`,
 			organizationArea: "Área-TECNOLOGÍA",
 			organization: "EMPRESA DE EJEMPLO S.A.C.",

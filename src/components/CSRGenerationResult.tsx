@@ -1,33 +1,35 @@
 import { invoke } from "@tauri-apps/api/core";
-import { format } from "date-fns";
 import { FileSignatureIcon, InfoIcon, KeyIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { cn } from "@/lib/utils";
 import type { PrivateKeyWithCSR } from "@/models";
 import { Button } from "./ui/button";
 
-const saveOutcomeSchema = z.enum(["saved", "cancelled"]);
+const saveOutcomeSchema = z.discriminatedUnion("outcome", [
+	z.object({ outcome: z.literal("saved"), fileStem: z.string().nullable() }),
+	z.object({ outcome: z.literal("cancelled") }),
+]);
+
+type SaveOutcome = z.infer<typeof saveOutcomeSchema>;
 
 const saveErrorSchema = z.object({ message: z.string() });
 
 type PemKind = "privateKey" | "csr";
 
-async function savePemFile(kind: PemKind, fileName: string, contents: string) {
+async function savePemFile(kind: PemKind, fileStem: string, contents: string): Promise<SaveOutcome> {
 	try {
-		return saveOutcomeSchema.parse(await invoke("save_pem_file", { kind, fileName, contents }));
+		return saveOutcomeSchema.parse(await invoke("save_pem_file", { kind, fileStem, contents }));
 	} catch (error) {
 		const parsed = saveErrorSchema.safeParse(error);
 		toast.error("No se pudo guardar el archivo", {
 			description: parsed.success ? parsed.data.message : String(error),
 			closeButton: true,
 		});
-		return "cancelled";
+		return { outcome: "cancelled" };
 	}
 }
-
-// Llave y CSR comparten el nombre para reconocer que son pareja.
-const fileStemOf = (result: PrivateKeyWithCSR) => format(result.generatedAt, "yyyyMMddHHmmss");
 
 type Props = {
 	className?: string;
@@ -48,15 +50,24 @@ export function CSRGenerationResult({
 	const isKeyInToken = privateKeyWithCSR !== null && privateKeyWithCSR.privateKeyPem === null;
 	// Sin la llave el certificado emitido para este CSR no sirve: se guarda primero.
 	const mustSavePrivateKeyFirst = hasPrivateKey && !privateKeyDownloaded;
+	// Si la llave se guardó con otro número porque el nombre ya existía, el CSR lo sigue. Va atado
+	// al resultado: un CSR nuevo vuelve a su propio nombre.
+	const [savedKeyStem, setSavedKeyStem] = useState<{ result: PrivateKeyWithCSR; stem: string } | null>(null);
+	const csrFileStem =
+		savedKeyStem !== null && savedKeyStem.result === privateKeyWithCSR
+			? savedKeyStem.stem
+			: privateKeyWithCSR?.fileStem;
 
 	async function savePrivateKey() {
 		if (!privateKeyWithCSR?.privateKeyPem) {
 			return;
 		}
-		const fileStem = fileStemOf(privateKeyWithCSR);
-		const outcome = await savePemFile("privateKey", `${fileStem}-private.key`, privateKeyWithCSR.privateKeyPem.trim());
-		if (outcome === "cancelled") {
+		const saved = await savePemFile("privateKey", privateKeyWithCSR.fileStem, privateKeyWithCSR.privateKeyPem.trim());
+		if (saved.outcome === "cancelled") {
 			return;
+		}
+		if (saved.fileStem !== null) {
+			setSavedKeyStem({ result: privateKeyWithCSR, stem: saved.fileStem });
 		}
 		setPrivateKeyIsDownloaded();
 		toast.success("Private Key guardada correctamente", {
@@ -66,15 +77,11 @@ export function CSRGenerationResult({
 	}
 
 	async function saveCSR() {
-		if (!privateKeyWithCSR) {
+		if (!privateKeyWithCSR || csrFileStem === undefined) {
 			return;
 		}
-		const outcome = await savePemFile(
-			"csr",
-			`${fileStemOf(privateKeyWithCSR)}-csr.csr`,
-			privateKeyWithCSR.csrPem.trim(),
-		);
-		if (outcome === "cancelled") {
+		const saved = await savePemFile("csr", csrFileStem, privateKeyWithCSR.csrPem.trim());
+		if (saved.outcome === "cancelled") {
 			return;
 		}
 		setCSRIsDownloaded();

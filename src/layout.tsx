@@ -14,8 +14,8 @@ type Props = {
 export function Layout({ children, className }: Props) {
 	return (
 		<ThemeProvider defaultTheme="system" storageKey="vite-ui-theme">
-			<Header className="p-8 max-w-(--breakpoint-2xl) mx-auto" />
-			<main className={cn("px-8 pt-2 pb-8 max-w-(--breakpoint-2xl) mx-auto", className)}>{children}</main>
+			<Header className="px-8 pt-3 pb-5 border-b max-w-(--breakpoint-2xl) mx-auto" />
+			<main className={cn("px-8 pt-8 pb-8 max-w-(--breakpoint-2xl) mx-auto", className)}>{children}</main>
 			<Toaster richColors />
 		</ThemeProvider>
 	);

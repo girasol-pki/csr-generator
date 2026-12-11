@@ -15,6 +15,7 @@ import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from
 import { type FieldErrors, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { csrFileStemOf } from "@/csr/file-names";
 import { parseInvokeError } from "@/csr/invoke-error";
 import { PROFILE_LABELS, PROFILES, type Profile } from "@/csr/profile";
 import {
@@ -202,7 +203,7 @@ export function GenerateCSRForm({
 		}
 	}
 
-	async function generateCSR(requestedProfile: Profile, data: CSRGenerationParams) {
+	async function generateCSR(requestedProfile: Profile, data: CSRGenerationParams, fileStem: string) {
 		setIsGenerating(true);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -214,7 +215,7 @@ export function GenerateCSRForm({
 				privateKeyPem: globalThis.atob(response.base64_private_key_pem),
 				csrPem: globalThis.atob(response.base64_csr_pem),
 				publicKeySha256: response.public_key_sha256,
-				generatedAt: new Date(),
+				fileStem,
 			});
 
 			toast.success("CSR generado correctamente", {
@@ -228,7 +229,7 @@ export function GenerateCSRForm({
 		}
 	}
 
-	async function generateCSRPkcs11(requestedProfile: Profile, data: PKCS11CSRGenerationParams) {
+	async function generateCSRPkcs11(requestedProfile: Profile, data: PKCS11CSRGenerationParams, fileStem: string) {
 		setIsGenerating(true);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -240,7 +241,7 @@ export function GenerateCSRForm({
 				privateKeyPem: null,
 				csrPem: globalThis.atob(response.base64_csr_pem),
 				publicKeySha256: response.public_key_sha256,
-				generatedAt: new Date(),
+				fileStem,
 			});
 
 			toast.success("CSR generado en el token correctamente", {
@@ -255,10 +256,11 @@ export function GenerateCSRForm({
 	}
 
 	async function onSubmit(values: FormValues) {
+		const fileStem = csrFileStemOf(values, new Date());
 		if (values.pkcs11Enabled) {
-			await generateCSRPkcs11(values.profile, pkcs11ParamsOf(values));
+			await generateCSRPkcs11(values.profile, pkcs11ParamsOf(values), fileStem);
 		} else {
-			await generateCSR(values.profile, csrParamsOf(values));
+			await generateCSR(values.profile, csrParamsOf(values), fileStem);
 		}
 		resetDownloadedStatus();
 	}
@@ -324,7 +326,7 @@ export function GenerateCSRForm({
 								<FormLabel>{profile === "automatedAgent" ? "Nombre del sistema" : "Nombre común"}</FormLabel>
 								<FormControl>
 									{profile === "automatedAgent" ? (
-										<Input {...field} placeholder="Facturación - Mi Empresa S.A.C." />
+										<Input {...field} placeholder="Planillas - Mi Empresa S.A.C." />
 									) : (
 										<Input
 											value={organization}
@@ -337,7 +339,7 @@ export function GenerateCSRForm({
 								</FormControl>
 								<FormDescription>
 									{profile === "automatedAgent"
-										? "Software o proceso de la organización, no solo la razón social."
+										? "Software o proceso que firma con el certificado."
 										: "En facturación electrónica es la razón social."}
 								</FormDescription>
 								<FormMessage />

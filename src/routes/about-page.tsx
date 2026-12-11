@@ -32,7 +32,8 @@ export function AboutPage() {
 				<p className="text-balance mb-2">
 					Esta es una aplicación de código abierto desarrollada por Girasol PE S.C.R.L., identificada con el RUC
 					20605042512, diseñada para facilitar a sus clientes la generación de un CSR para solicitar un certificado de
-					agente automatizado o de facturación electrónica emitido por la autoridad de certificación FirmEasy.
+					agente automatizado o de facturación electrónica emitido por la autoridad de certificación FirmEasy, y para
+					unir después ese certificado con su llave privada en un archivo PFX.
 				</p>
 				<p className="text-balance">Esta aplicación no envía ninguna información a servidores externos.</p>
 			</div>

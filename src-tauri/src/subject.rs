@@ -166,7 +166,7 @@ mod tests {
             locality: "San Isidro",
             street: "Av. Javier Prado Este 1234",
             email: "usuario@dominio.com",
-            common_name: "Facturación - Girasol S.C.R.L",
+            common_name: "Planillas - Girasol S.C.R.L",
             organization_document: "RUC-20605042512",
             organization_area: "Área-Contabilidad",
             organization: "Girasol S.C.R.L",

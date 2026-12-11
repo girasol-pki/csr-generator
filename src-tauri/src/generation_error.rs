@@ -33,4 +33,10 @@ impl GenerationError {
     pub fn general(message: impl Into<String>) -> Self {
         Self::General { message: message.into() }
     }
+
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Field { message, .. } | Self::General { message } => message,
+        }
+    }
 }

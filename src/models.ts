@@ -5,7 +5,7 @@ export type PrivateKeyWithCSR = {
 	privateKeyPem: string | null;
 	csrPem: string;
 	publicKeySha256: string;
-	generatedAt: Date;
+	fileStem: string;
 };
 
 export type PKCS11Slot = {

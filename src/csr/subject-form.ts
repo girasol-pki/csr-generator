@@ -23,7 +23,7 @@ export type PKCS11CSRGenerationParams = CSRGenerationParams & {
 };
 
 export const SYSTEM_NAME_HINT =
-	"Escribe el nombre del software o proceso. Puede incluir la razón social, pero no ser solo eso: por ejemplo, «Facturación - Mi Empresa S.A.C.».";
+	"Aquí va el software o proceso que firma, no la empresa: por ejemplo, «Planillas - Mi Empresa S.A.C.».";
 
 // Límites y normalización acordados con girasol-ec: se cuentan puntos de código tras NFC
 // (no unidades UTF-16 ni bytes) sobre el valor final de cada atributo del subject.

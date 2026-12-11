@@ -53,7 +53,7 @@ export default defineConfig(async () => ({
 	test: {
 		include: ["tests/**/*.test.ts"],
 		coverage: {
-			include: ["src/csr/**"],
+			include: ["src/csr/**", "src/pfx/**"],
 			thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
 		},
 	},

@@ -1,7 +1,8 @@
 # Girasol CSR Generator
 
 App de escritorio (Tauri 2 + React) que genera la llave privada y el CSR para solicitar un certificado
-de agente automatizado o de facturación electrónica de FirmEasy. Todo ocurre en el equipo: no envía datos a ningún servidor.
+de agente automatizado o de facturación electrónica de FirmEasy, y une el certificado emitido con su llave en un PFX.
+Todo ocurre en el equipo: no envía datos a ningún servidor.
 Se distribuye por la Microsoft Store.
 
 ## Desarrollo
@@ -19,7 +20,7 @@ Lo mismo que corre el CI:
 ```sh
 pnpm lint          # Biome (pnpm format para corregir)
 pnpm typecheck
-pnpm test          # Vitest, con mínimo de 80 % de cobertura en src/csr
+pnpm test          # Vitest, con mínimo de 80 % de cobertura en src/csr y src/pfx
 cd src-tauri
 cargo fmt --check
 cargo clippy --release --lib --locked --all-targets -- -D warnings

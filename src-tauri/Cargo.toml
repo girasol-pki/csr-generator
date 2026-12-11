@@ -1,7 +1,7 @@
 [package]
 name = "girasol-csr-generator"
 version = "0.1.0"
-description = "Generador de llave privada y CSR para certificados de agente automatizado y de facturación electrónica"
+description = "Generador de llave privada y CSR para certificados de agente automatizado y de facturación electrónica, y ensamblador de PFX"
 authors = ["Girasol PE S.C.R.L."]
 license = "MIT"
 edition = "2021"
