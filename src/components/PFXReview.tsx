@@ -127,7 +127,7 @@ export function PFXReview({ className, certificate, privateKey, pairing, created
 							"Llave cargada",
 							<Fingerprint key="privateKey" value={privateKey.summary.publicKeySha256} className="text-destructive" />,
 						],
-						["Titular (CN)", subject.commonName ?? "—"],
+						["commonName", subject.commonName ?? "—"],
 						["Vigencia", <Validity key="validity" certificate={subject} />],
 					]}
 				/>
@@ -191,7 +191,7 @@ export function PFXReview({ className, certificate, privateKey, pairing, created
 			</h2>
 			<Details
 				rows={[
-					["Titular (CN)", subject.commonName ?? "—"],
+					["commonName", subject.commonName ?? "—"],
 					["Razón social", subject.organization ?? "—"],
 					["RUC", subject.ruc ?? "—"],
 					["Emitido por", subject.issuer ?? "—"],
@@ -199,7 +199,7 @@ export function PFXReview({ className, certificate, privateKey, pairing, created
 					["Huella de la llave", <Fingerprint key="fingerprint" value={subject.publicKeySha256} />],
 				]}
 			/>
-			<p className="text-sm text-muted-foreground">Revisa el titular y la vigencia antes de crear el PFX.</p>
+			<p className="text-sm text-muted-foreground">Revisa los datos y la vigencia antes de crear el PFX.</p>
 		</section>
 	);
 }
