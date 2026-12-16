@@ -3,7 +3,6 @@ import type { FormValues } from "@/csr/subject-form";
 export const A_VALID_RUC = "20605042512";
 
 export const aFormValues = (overrides: Partial<FormValues> = {}): FormValues => ({
-	profile: "automatedAgent",
 	country: "PE",
 	region: "LIMA",
 	province: "LIMA",
@@ -22,9 +21,6 @@ export const aFormValues = (overrides: Partial<FormValues> = {}): FormValues => 
 	keyLabel: "firmeasy-key",
 	...overrides,
 });
-
-export const anElectronicBillingFormValues = (overrides: Partial<FormValues> = {}): FormValues =>
-	aFormValues({ profile: "electronicBilling", commonName: "", ...overrides });
 
 export const aPKCS11FormValues = (overrides: Partial<FormValues> = {}): FormValues =>
 	aFormValues({

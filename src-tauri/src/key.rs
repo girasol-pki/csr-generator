@@ -4,7 +4,7 @@ use openssl::sha::sha256;
 
 use crate::generation_error::{Field, GenerationError};
 
-// Lo que acepta la CA en ambos perfiles.
+// Lo que acepta la CA.
 pub const MODULUS_LENGTHS: [u32; 2] = [2048, 3072];
 pub const PUBLIC_EXPONENT: u32 = 65_537;
 
@@ -16,8 +16,7 @@ pub fn checked_modulus_length(bits: u32) -> Result<u32, GenerationError> {
     }
 }
 
-// Huella SHA-256 del SubjectPublicKeyInfo en DER, en hex minúsculas: la misma que muestra el panel
-// del titular antes de confirmar una solicitud de facturación electrónica.
+// Huella SHA-256 del SubjectPublicKeyInfo en DER, en hex minúsculas.
 pub fn public_key_sha256(spki_der: &[u8]) -> String {
     sha256(spki_der).iter().fold(String::with_capacity(64), |mut hex, byte| {
         let _ = write!(hex, "{byte:02x}");

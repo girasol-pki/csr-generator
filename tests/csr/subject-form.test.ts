@@ -10,7 +10,7 @@ import {
 	pkcs11ParamsOf,
 	SYSTEM_NAME_HINT,
 } from "@/csr/subject-form";
-import { A_VALID_RUC, aFormValues, anElectronicBillingFormValues, aPKCS11FormValues } from "./form-values-mother";
+import { A_VALID_RUC, aFormValues, aPKCS11FormValues } from "./form-values-mother";
 
 const errorsOf = (values: FormValues, field: keyof FormValues) =>
 	formSchema
@@ -93,12 +93,6 @@ describe("formSchema", () => {
 		expect(errorsOf(aFormValues({ region: "Lima-Norte" }), "region")).toEqual(["La región no puede llevar guion"]);
 	});
 
-	it("rejects a hyphen in the region in electronic billing too", () => {
-		expect(errorsOf(anElectronicBillingFormValues({ region: "Lima-Norte" }), "region")).toEqual([
-			"La región no puede llevar guion",
-		]);
-	});
-
 	it("allows a hyphen in the province", () => {
 		expect(errorsOf(aFormValues({ province: "Daniel Alcides Carrión-Norte" }), "province")).toEqual([]);
 	});
@@ -128,10 +122,6 @@ describe("formSchema", () => {
 		const values = aFormValues({ organization: "Girasol P.E. S.R.L.", commonName: "GIRASOL PE SRL" });
 
 		expect(errorsOf(values, "commonName")).toEqual([SYSTEM_NAME_HINT]);
-	});
-
-	it("does not ask for a system name in electronic billing", () => {
-		expect(formSchema.safeParse(anElectronicBillingFormValues()).success).toBe(true);
 	});
 
 	it("rejects a key size other than 2048 or 3072", () => {
@@ -179,7 +169,7 @@ describe("fieldsToRevalidate", () => {
 });
 
 describe("csrParamsOf", () => {
-	it("builds the automated agent DN as the CA emits it", () => {
+	it("sends the area without prefix and leaves the RUC out", () => {
 		const params = csrParamsOf(aFormValues({ region: "LIMA", province: "CAÑETE" }));
 
 		expect(params).toEqual({
@@ -189,19 +179,10 @@ describe("csrParamsOf", () => {
 			street: "AV. EJEMPLO 123",
 			email: "agente@example.com",
 			commonName: "Planillas - EMPRESA DE EJEMPLO S.A.C.",
-			organizationDocument: `RUC-${A_VALID_RUC}`,
-			organizationArea: "Área-TECNOLOGÍA",
+			organizationArea: "TECNOLOGÍA",
 			organization: "EMPRESA DE EJEMPLO S.A.C.",
 			modulusLength: 2048,
 		});
-	});
-
-	it("uses the organization name as CN, the bare RUC and an unaccented Area- in electronic billing", () => {
-		const params = csrParamsOf(anElectronicBillingFormValues({ commonName: "ignorado" }));
-
-		expect(params.commonName).toBe("EMPRESA DE EJEMPLO S.A.C.");
-		expect(params.organizationDocument).toBe(A_VALID_RUC);
-		expect(params.organizationArea).toBe("Area-TECNOLOGÍA");
 	});
 });
 

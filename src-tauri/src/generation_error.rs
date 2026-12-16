@@ -9,7 +9,6 @@ pub enum Field {
     Street,
     Email,
     CommonName,
-    OrganizationDocument,
     OrganizationArea,
     Organization,
     ModulusLength,

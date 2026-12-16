@@ -2,8 +2,8 @@ use openssl::{asn1::Asn1Type, nid::Nid};
 
 use crate::generation_error::{Field, GenerationError};
 
-// El DN que emite la CA para agente automatizado y facturación electrónica, en su orden. El
-// formulario compone los valores de cada perfil (CN, y los OU de RUC y área).
+// Un solo OU, con el área sin prefijo: el panel de la CA toma el primer OU del CSR como área y le
+// agrega él el prefijo. El resto del DN del certificado sale de la solicitud, no del CSR.
 pub struct Subject<'a> {
     pub country: &'a str,
     pub state: &'a str,
@@ -11,7 +11,6 @@ pub struct Subject<'a> {
     pub street: &'a str,
     pub email: &'a str,
     pub common_name: &'a str,
-    pub organization_document: &'a str,
     pub organization_area: &'a str,
     pub organization: &'a str,
 }
@@ -29,7 +28,7 @@ pub struct SubjectAttribute<'a> {
 impl<'a> Subject<'a> {
     // Límites por atributo acordados con girasol-ec (EJBCA no impone ninguno), en caracteres
     // (puntos de código), no bytes. Los tipos ASN.1 son los que OpenSSL elegiría por defecto.
-    pub fn attributes(&self) -> [SubjectAttribute<'a>; 9] {
+    pub fn attributes(&self) -> [SubjectAttribute<'a>; 8] {
         let attribute = |nid, oid, asn1_type, field, label, value, max_chars| SubjectAttribute {
             nid,
             oid,
@@ -98,15 +97,6 @@ impl<'a> Subject<'a> {
                 Nid::ORGANIZATIONALUNITNAME,
                 &[2, 5, 4, 11],
                 Asn1Type::UTF8STRING,
-                Field::OrganizationDocument,
-                "El RUC",
-                self.organization_document,
-                128,
-            ),
-            attribute(
-                Nid::ORGANIZATIONALUNITNAME,
-                &[2, 5, 4, 11],
-                Asn1Type::UTF8STRING,
                 Field::OrganizationArea,
                 "El área",
                 self.organization_area,
@@ -167,8 +157,7 @@ mod tests {
             street: "Av. Javier Prado Este 1234",
             email: "usuario@dominio.com",
             common_name: "Planillas - Girasol S.C.R.L",
-            organization_document: "RUC-20605042512",
-            organization_area: "Área-Contabilidad",
+            organization_area: "Contabilidad",
             organization: "Girasol S.C.R.L",
         }
     }

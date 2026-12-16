@@ -27,7 +27,6 @@ export function GenerateCSRPage() {
 		setDownloadedStatus(INITIAL_DOWNLOADED_STATUS);
 	};
 
-	// El resultado queda a la vista después de guardar: en facturación la huella se compara después, en el panel.
 	useEffect(() => {
 		if (!privateKeyWithCSR) {
 			return;
@@ -60,9 +59,7 @@ export function GenerateCSRPage() {
 		<Layout>
 			<div className="mb-10">
 				<h1 className="text-primary font-bold text-2xl text-center mb-2">Generador de CSR</h1>
-				<p className="text-center">
-					Genera la llave y el CSR para tu certificado de agente automatizado o de facturación electrónica de FirmEasy
-				</p>
+				<p className="text-center">Genera la llave y el CSR para tu certificado de agente automatizado de FirmEasy</p>
 			</div>
 			<div className="flex gap-10">
 				<GenerateCSRForm

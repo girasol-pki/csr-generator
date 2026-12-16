@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { PROFILES, type Profile } from "./profile";
 
-// El DN que emite la CA para cada perfil, en el mismo orden.
 export type CSRGenerationParams = {
 	country: string;
 	state: string;
@@ -9,7 +7,6 @@ export type CSRGenerationParams = {
 	street: string;
 	email: string;
 	commonName: string;
-	organizationDocument: string;
 	organizationArea: string;
 	organization: string;
 	modulusLength: number;
@@ -33,12 +30,6 @@ export const normalizeSubjectText = (value: string) => value.normalize("NFC").re
 
 const MAX_ATTRIBUTE_LENGTH = 128;
 
-// El perfil de facturación de la CA no admite tildes en el OU del área.
-const AREA_PREFIX: Record<Profile, string> = {
-	automatedAgent: "Área-",
-	electronicBilling: "Area-",
-};
-
 export const MAX_CHARS = {
 	region: MAX_ATTRIBUTE_LENGTH,
 	province: MAX_ATTRIBUTE_LENGTH,
@@ -46,7 +37,7 @@ export const MAX_CHARS = {
 	street: 256,
 	email: 255,
 	organization: MAX_ATTRIBUTE_LENGTH,
-	// Tope del área en la solicitud de girasol-ec; con el prefijo queda dentro de los 128 del OU.
+	// Tope del área en la solicitud de girasol-ec: la CA le agrega un prefijo dentro de los 128 del OU.
 	area: 80,
 	commonName: MAX_ATTRIBUTE_LENGTH,
 } as const;
@@ -125,7 +116,6 @@ export function fieldsToRevalidate(
 
 export const formSchema = z
 	.object({
-		profile: z.enum(PROFILES),
 		country: z.string().length(2),
 		// ST es «región-provincia» y se lee partiéndolo en el primer guion: la región no puede llevar uno.
 		region: subjectText(MAX_CHARS.region).refine((value) => !value.includes("-"), "La región no puede llevar guion"),
@@ -143,8 +133,7 @@ export const formSchema = z
 			.regex(/^\d{11}$/, "El RUC debe tener 11 dígitos.")
 			.refine(isValidRuc, "El RUC no es válido. Revisa que esté bien escrito."),
 		area: subjectText(MAX_CHARS.area),
-		// Solo agente automatizado: en facturación electrónica el CN es la razón social.
-		commonName: z.string().transform(normalizeSubjectText),
+		commonName: subjectText(MAX_CHARS.commonName),
 		modulusLength: z.string().refine((value) => ["2048", "3072"].includes(value), {
 			message: "El tamaño de clave debe ser 2048 o 3072",
 		}),
@@ -164,15 +153,8 @@ export const formSchema = z
 			});
 		}
 
-		if (values.profile === "automatedAgent") {
-			const count = characterCount(values.commonName);
-			if (count === 0) {
-				ctx.addIssue({ code: "custom", path: ["commonName"], message: "Este campo es requerido" });
-			} else if (count > MAX_CHARS.commonName) {
-				ctx.addIssue({ code: "custom", path: ["commonName"], message: tooLongMessage(MAX_CHARS.commonName, count) });
-			} else if (commonNameIsOrganizationName(values.commonName, values.organization)) {
-				ctx.addIssue({ code: "custom", path: ["commonName"], message: SYSTEM_NAME_HINT });
-			}
+		if (commonNameIsOrganizationName(values.commonName, values.organization)) {
+			ctx.addIssue({ code: "custom", path: ["commonName"], message: SYSTEM_NAME_HINT });
 		}
 
 		if (!values.pkcs11Enabled) {
@@ -194,22 +176,14 @@ export const formSchema = z
 
 export type FormValues = z.infer<typeof formSchema>;
 
-const PROFILE_SUBJECT: Record<
-	Profile,
-	(values: FormValues) => Pick<CSRGenerationParams, "commonName" | "organizationDocument">
-> = {
-	automatedAgent: (values) => ({ commonName: values.commonName, organizationDocument: `RUC-${values.ruc}` }),
-	electronicBilling: (values) => ({ commonName: values.organization, organizationDocument: values.ruc }),
-};
-
 export const csrParamsOf = (values: FormValues): CSRGenerationParams => ({
 	country: values.country,
 	state: stateOf(values.region, values.province),
 	locality: values.district,
 	street: values.street,
 	email: values.email,
-	...PROFILE_SUBJECT[values.profile](values),
-	organizationArea: `${AREA_PREFIX[values.profile]}${values.area}`,
+	commonName: values.commonName,
+	organizationArea: values.area,
 	organization: values.organization,
 	modulusLength: Number(values.modulusLength),
 });

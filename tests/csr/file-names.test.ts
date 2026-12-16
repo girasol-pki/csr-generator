@@ -4,19 +4,13 @@ import { A_VALID_RUC } from "./form-values-mother";
 
 const GENERATED_AT = new Date(2026, 11, 7, 15, 30, 12);
 
-const anAgent = (commonName: string) => ({ profile: "automatedAgent", ruc: A_VALID_RUC, commonName }) as const;
+const anAgent = (commonName: string) => ({ ruc: A_VALID_RUC, commonName });
 
 describe("csrFileStemOf", () => {
 	it("names an automated agent pair after its RUC, the system and the generation date", () => {
 		expect(csrFileStemOf(anAgent("Planillas - Mi Empresa S.A.C."), GENERATED_AT)).toBe(
 			"20605042512-agente-planillas-mi-empresa-sac-20261207",
 		);
-	});
-
-	it("leaves the system out in electronic billing, where the CN is the company name", () => {
-		const subject = { profile: "electronicBilling", ruc: A_VALID_RUC, commonName: "Mi Empresa S.A.C." } as const;
-
-		expect(csrFileStemOf(subject, GENERATED_AT)).toBe("20605042512-facturacion-20261207");
 	});
 
 	it("shortens a long system name at a whole word", () => {

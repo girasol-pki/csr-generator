@@ -86,10 +86,7 @@ export function CSRGenerationResult({
 		}
 		setCSRIsDownloaded();
 		toast.success("CSR guardado correctamente", {
-			description:
-				privateKeyWithCSR.profile === "electronicBilling"
-					? "Súbelo en el panel del titular y compara la huella antes de confirmar"
-					: "Envía este archivo a FirmEasy para solicitar tu certificado",
+			description: "Envía este archivo a FirmEasy para solicitar tu certificado",
 			closeButton: true,
 		});
 	}
@@ -104,7 +101,7 @@ export function CSRGenerationResult({
 		<section
 			className={cn(className, "space-y-6 h-full grid")}
 			style={{
-				gridTemplateRows: "min-content min-content min-content 1fr",
+				gridTemplateRows: "min-content 1fr",
 			}}
 		>
 			<div className="space-y-3">
@@ -131,15 +128,6 @@ export function CSRGenerationResult({
 					</Button>
 				</div>
 			</div>
-			{privateKeyWithCSR?.profile === "electronicBilling" ? (
-				<div className="space-y-1">
-					<p className="text-sm font-semibold">Huella SHA-256 de la llave</p>
-					<p className="font-mono text-sm break-all select-text">{privateKeyWithCSR.publicKeySha256}</p>
-					<p className="text-xs text-muted-foreground">Compárala con la del panel del titular antes de confirmar.</p>
-				</div>
-			) : (
-				<div />
-			)}
 			<pre
 				className="w-full min-h-[50ch] h-fit rounded-md border border-primary bg-transparent focus:outline-hidden focus:ring-1 focus:ring-ring text-base resize-none overflow-auto p-5 pl-6 select-none whitespace-pre"
 				contentEditable={false}

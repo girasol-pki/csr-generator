@@ -17,7 +17,6 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { csrFileStemOf } from "@/csr/file-names";
 import { parseInvokeError } from "@/csr/invoke-error";
-import { PROFILE_LABELS, PROFILES, type Profile } from "@/csr/profile";
 import {
 	type CSRGenerationParams,
 	csrParamsOf,
@@ -40,17 +39,13 @@ type DownloadedStatus = {
 	csr: boolean;
 };
 
-const publicKeySha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
-
 const generatedPrivateKeyWithCSRSchema = z.object({
 	base64_private_key_pem: z.string(),
 	base64_csr_pem: z.string(),
-	public_key_sha256: publicKeySha256Schema,
 });
 
 const generatedCSROnlySchema = z.object({
 	base64_csr_pem: z.string(),
-	public_key_sha256: publicKeySha256Schema,
 });
 
 const slotsSchema = z.array(
@@ -104,7 +99,6 @@ export function GenerateCSRForm({
 		resolver: zodResolver(formSchema),
 		mode: "onTouched",
 		defaultValues: {
-			profile: "automatedAgent",
 			country: "PE",
 			region: "",
 			province: "",
@@ -139,8 +133,6 @@ export function GenerateCSRForm({
 		return () => subscription.unsubscribe();
 	}, [form]);
 
-	const profile = form.watch("profile");
-	const organization = form.watch("organization");
 	const pkcs11Enabled = form.watch("pkcs11Enabled");
 	const driverPath = form.watch("driverPath");
 
@@ -169,7 +161,7 @@ export function GenerateCSRForm({
 	}
 
 	function reportFailure(title: string, error: unknown) {
-		const failure = parseInvokeError(error, form.getValues("profile"));
+		const failure = parseInvokeError(error);
 		if (failure.kind === "field") {
 			revealFieldsWithErrors([failure.field]);
 			form.setError(failure.field, { type: "server", message: failure.message }, { shouldFocus: true });
@@ -203,7 +195,7 @@ export function GenerateCSRForm({
 		}
 	}
 
-	async function generateCSR(requestedProfile: Profile, data: CSRGenerationParams, fileStem: string) {
+	async function generateCSR(data: CSRGenerationParams, fileStem: string) {
 		setIsGenerating(true);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -211,10 +203,8 @@ export function GenerateCSRForm({
 			const response = generatedPrivateKeyWithCSRSchema.parse(await invoke("generate_csr", { data }));
 
 			setPrivateKeyWithCSR({
-				profile: requestedProfile,
 				privateKeyPem: globalThis.atob(response.base64_private_key_pem),
 				csrPem: globalThis.atob(response.base64_csr_pem),
-				publicKeySha256: response.public_key_sha256,
 				fileStem,
 			});
 
@@ -229,7 +219,7 @@ export function GenerateCSRForm({
 		}
 	}
 
-	async function generateCSRPkcs11(requestedProfile: Profile, data: PKCS11CSRGenerationParams, fileStem: string) {
+	async function generateCSRPkcs11(data: PKCS11CSRGenerationParams, fileStem: string) {
 		setIsGenerating(true);
 		await new Promise((resolve) => setTimeout(resolve, 150));
 
@@ -237,10 +227,8 @@ export function GenerateCSRForm({
 			const response = generatedCSROnlySchema.parse(await invoke("generate_csr_pkcs11", { data }));
 
 			setPrivateKeyWithCSR({
-				profile: requestedProfile,
 				privateKeyPem: null,
 				csrPem: globalThis.atob(response.base64_csr_pem),
-				publicKeySha256: response.public_key_sha256,
 				fileStem,
 			});
 
@@ -258,9 +246,9 @@ export function GenerateCSRForm({
 	async function onSubmit(values: FormValues) {
 		const fileStem = csrFileStemOf(values, new Date());
 		if (values.pkcs11Enabled) {
-			await generateCSRPkcs11(values.profile, pkcs11ParamsOf(values), fileStem);
+			await generateCSRPkcs11(pkcs11ParamsOf(values), fileStem);
 		} else {
-			await generateCSR(values.profile, csrParamsOf(values), fileStem);
+			await generateCSR(csrParamsOf(values), fileStem);
 		}
 		resetDownloadedStatus();
 	}
@@ -268,41 +256,9 @@ export function GenerateCSRForm({
 	return (
 		<Form {...form}>
 			<form className={cn(className, "space-y-6")} onSubmit={form.handleSubmit(onSubmit, onInvalid)}>
-				<FormField
-					control={form.control}
-					name="profile"
-					render={({ field }) => (
-						<FormItem>
-							<FormLabel>Certificado</FormLabel>
-							<div role="radiogroup" className="grid grid-cols-2 gap-1 rounded-md border p-1">
-								{PROFILES.map((option) => (
-									<label
-										key={option}
-										className="flex cursor-pointer select-none items-center justify-center rounded px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-1 has-focus-visible:ring-ring dark:has-checked:text-gray-100"
-									>
-										<input
-											type="radio"
-											name={field.name}
-											value={option}
-											checked={field.value === option}
-											onChange={() => {
-												field.onChange(option);
-												form.clearErrors("commonName");
-											}}
-											className="sr-only"
-										/>
-										{PROFILE_LABELS[option]}
-									</label>
-								))}
-							</div>
-							<FormDescription>
-								{profile === "automatedAgent"
-									? "Del CSR se usan la llave, el nombre del sistema y el área. El resto sale de tu solicitud."
-									: "Del CSR solo se usa la llave. Los datos del certificado salen de tu solicitud."}
-							</FormDescription>
-						</FormItem>
-					)}
-				/>
+				<FormDescription>
+					Del CSR se usan la llave, el nombre del sistema y el área. El resto sale de tu solicitud.
+				</FormDescription>
 
 				<div className="grid grid-cols-10 items-start gap-6">
 					<FormField
@@ -323,25 +279,11 @@ export function GenerateCSRForm({
 						name="commonName"
 						render={({ field }) => (
 							<FormItem className="col-span-8">
-								<FormLabel>{profile === "automatedAgent" ? "Nombre del sistema" : "Nombre común"}</FormLabel>
+								<FormLabel>Nombre del sistema</FormLabel>
 								<FormControl>
-									{profile === "automatedAgent" ? (
-										<Input {...field} placeholder="Planillas - Mi Empresa S.A.C." />
-									) : (
-										<Input
-											value={organization}
-											placeholder="La razón social"
-											readOnly
-											tabIndex={-1}
-											className={FIXED_VALUE_CLASS}
-										/>
-									)}
+									<Input {...field} placeholder="Planillas - Mi Empresa S.A.C." />
 								</FormControl>
-								<FormDescription>
-									{profile === "automatedAgent"
-										? "Software o proceso que firma con el certificado."
-										: "En facturación electrónica es la razón social."}
-								</FormDescription>
+								<FormDescription>Software o proceso que firma con el certificado.</FormDescription>
 								<FormMessage />
 							</FormItem>
 						)}

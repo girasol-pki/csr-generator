@@ -10,14 +10,13 @@ use openssl::{
 use serde::{Deserialize, Serialize};
 
 use crate::generation_error::GenerationError;
-use crate::key::{checked_modulus_length, public_key_sha256, PUBLIC_EXPONENT};
+use crate::key::{checked_modulus_length, PUBLIC_EXPONENT};
 use crate::subject::Subject;
 
 #[derive(Serialize)]
 pub struct PrivateKeyWithCSR {
     base64_private_key_pem: String,
     base64_csr_pem: String,
-    public_key_sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -29,7 +28,6 @@ pub struct CSRGenerationParams {
     street: String,
     email: String,
     common_name: String,
-    organization_document: String,
     organization_area: String,
     organization: String,
     modulus_length: u32,
@@ -44,7 +42,6 @@ impl CSRGenerationParams {
             street: &self.street,
             email: &self.email,
             common_name: &self.common_name,
-            organization_document: &self.organization_document,
             organization_area: &self.organization_area,
             organization: &self.organization,
         }
@@ -101,19 +98,16 @@ pub fn generate_csr(data: CSRGenerationParams) -> Result<PrivateKeyWithCSR, Gene
         .private_key_to_pem_pkcs8()
         .map_err(openssl_failure("No se pudo convertir la private key al formato PEM"))?;
     let csr_pem = csr.to_pem().map_err(openssl_failure("No se pudo convertir el CSR a formato PEM"))?;
-    let spki_der = private_key.public_key_to_der().map_err(openssl_failure("No se pudo leer la llave pública"))?;
 
     Ok(PrivateKeyWithCSR {
         base64_private_key_pem: base64::encode_block(&private_key_pem),
         base64_csr_pem: base64::encode_block(&csr_pem),
-        public_key_sha256: public_key_sha256(&spki_der),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::{generate_csr, CSRGenerationParams, PrivateKeyWithCSR};
-    use crate::key::public_key_sha256;
     use openssl::{base64, nid::Nid, x509::X509Req};
 
     // OID 1.2.840.113549.1.1.11 en DER. La llave usa rsaEncryption (…1.1.1), así que solo puede venir de la firma.
@@ -128,8 +122,7 @@ mod tests {
             email: "soporte@dominio.pe".to_string(),
             common_name: "Agente automatizado - ORGANISMO ESPECIALIZADO PARA LAS CONTRATACIONES PÚBLICAS EFICIENTES"
                 .to_string(),
-            organization_document: "RUC-20419026809".to_string(),
-            organization_area: "Área-Oficina de Tecnologías de la Información".to_string(),
+            organization_area: "Oficina de Tecnologías de la Información".to_string(),
             organization: "ORGANISMO ESPECIALIZADO PARA LAS CONTRATACIONES PÚBLICAS EFICIENTES".to_string(),
             modulus_length: 2048,
         }
@@ -152,16 +145,13 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_subject_in_the_order_the_ca_emits_it() {
+    fn writes_the_area_as_the_only_ou_and_without_prefix() {
         let (_, csr) = generated(automated_agent_params());
 
         let short_names: Vec<&str> =
             csr.subject_name().entries().map(|entry| entry.object().nid().short_name().unwrap_or("?")).collect();
-        assert_eq!(short_names, ["C", "ST", "L", "street", "emailAddress", "CN", "OU", "OU", "O"]);
-        assert_eq!(
-            subject_entries(&csr, Nid::ORGANIZATIONALUNITNAME),
-            ["RUC-20419026809", "Área-Oficina de Tecnologías de la Información"]
-        );
+        assert_eq!(short_names, ["C", "ST", "L", "street", "emailAddress", "CN", "OU", "O"]);
+        assert_eq!(subject_entries(&csr, Nid::ORGANIZATIONALUNITNAME), ["Oficina de Tecnologías de la Información"]);
     }
 
     #[test]
@@ -190,14 +180,6 @@ mod tests {
         let der = csr.to_der().expect("CSR en DER");
         assert!(der.windows(SHA256_WITH_RSA_OID.len()).any(|window| window == SHA256_WITH_RSA_OID));
         assert!(csr.verify(&csr.public_key().expect("llave pública")).expect("firma verificable"));
-    }
-
-    #[test]
-    fn returns_the_sha256_of_the_subject_public_key_info_in_the_csr() {
-        let (generated, csr) = generated(automated_agent_params());
-
-        let spki_der = csr.public_key().expect("llave pública").public_key_to_der().expect("SPKI en DER");
-        assert_eq!(generated.public_key_sha256, public_key_sha256(&spki_der));
     }
 
     #[test]

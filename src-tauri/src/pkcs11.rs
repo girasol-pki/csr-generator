@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use yasna::models::ObjectIdentifier;
 
 use crate::generation_error::{Field, GenerationError};
-use crate::key::{checked_modulus_length, public_key_sha256, PUBLIC_EXPONENT};
+use crate::key::{checked_modulus_length, PUBLIC_EXPONENT};
 use crate::subject::Subject;
 
 #[derive(Serialize)]
@@ -46,7 +46,6 @@ pub struct PKCS11CSRGenerationParams {
     pub street: String,
     pub email: String,
     pub common_name: String,
-    pub organization_document: String,
     pub organization_area: String,
     pub organization: String,
     pub modulus_length: u32,
@@ -61,7 +60,6 @@ impl PKCS11CSRGenerationParams {
             street: &self.street,
             email: &self.email,
             common_name: &self.common_name,
-            organization_document: &self.organization_document,
             organization_area: &self.organization_area,
             organization: &self.organization,
         }
@@ -71,7 +69,6 @@ impl PKCS11CSRGenerationParams {
 #[derive(Serialize)]
 pub struct PKCS11CSRResult {
     pub base64_csr_pem: String,
-    pub public_key_sha256: String,
 }
 
 fn init_pkcs11(driver_path: &str) -> Result<Pkcs11, GenerationError> {
@@ -171,10 +168,7 @@ pub fn generate_csr_pkcs11(data: PKCS11CSRGenerationParams) -> Result<PKCS11CSRR
     let csr_der = build_certification_request(&cert_request_info, &signature);
     let csr_pem = der_to_pem(&csr_der, "CERTIFICATE REQUEST");
 
-    Ok(PKCS11CSRResult {
-        base64_csr_pem: base64::encode_block(csr_pem.as_bytes()),
-        public_key_sha256: public_key_sha256(&spki_der),
-    })
+    Ok(PKCS11CSRResult { base64_csr_pem: base64::encode_block(csr_pem.as_bytes()) })
 }
 
 fn read_rsa_public_components(
@@ -345,9 +339,8 @@ mod tests {
             locality: "San Isidro",
             street: "Av. Javier Prado Este 1234",
             email: "usuario@dominio.com",
-            common_name: "Girasol S.C.R.L",
-            organization_document: "20605042512",
-            organization_area: "Area-Contabilidad",
+            common_name: "Planillas - Girasol S.C.R.L",
+            organization_area: "Contabilidad",
             organization: "Girasol S.C.R.L",
         };
 
