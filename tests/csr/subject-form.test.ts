@@ -83,8 +83,15 @@ describe("formSchema", () => {
 		expect(errorsOf(aFormValues({ street: "S".repeat(257) }), "street")).toHaveLength(1);
 	});
 
+	it("limits the region to 50 characters and the province to 100", () => {
+		expect(errorsOf(aFormValues({ region: "R".repeat(51) }), "region")).toEqual(["Máximo 50 caracteres (tienes 51)"]);
+		expect(errorsOf(aFormValues({ province: "P".repeat(101) }), "province")).toEqual([
+			"Máximo 100 caracteres (tienes 101)",
+		]);
+	});
+
 	it("limits region and province together, reported on province", () => {
-		const values = aFormValues({ region: "R".repeat(64), province: "P".repeat(64) });
+		const values = aFormValues({ region: "R".repeat(50), province: "P".repeat(78) });
 
 		expect(errorsOf(values, "province")).toEqual(["Región y provincia juntas: máximo 128 caracteres (tienen 129)"]);
 	});
@@ -162,7 +169,7 @@ describe("fieldsToRevalidate", () => {
 	});
 
 	it("revalidates province when typing in region pushes the combined state over the limit", () => {
-		const values = { region: "R".repeat(100), province: "P".repeat(28) };
+		const values = { region: "R".repeat(50), province: "P".repeat(78) };
 
 		expect(fieldsToRevalidate("region", values, neverInvalid)).toEqual(["province"]);
 	});

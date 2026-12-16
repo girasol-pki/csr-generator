@@ -31,8 +31,9 @@ export const normalizeSubjectText = (value: string) => value.normalize("NFC").re
 const MAX_ATTRIBUTE_LENGTH = 128;
 
 export const MAX_CHARS = {
-	region: MAX_ATTRIBUTE_LENGTH,
-	province: MAX_ATTRIBUTE_LENGTH,
+	// Topes de la solicitud de girasol-ec; aparte, juntas no pueden pasar de los 128 del ST.
+	region: 50,
+	province: 100,
 	district: MAX_ATTRIBUTE_LENGTH,
 	street: 256,
 	email: 255,
