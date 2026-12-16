@@ -4,7 +4,6 @@ import { Link, useLocation } from "react-router";
 import { cn } from "@/lib/utils";
 import { GithubIcon } from "./icons/github";
 import { ModeToggle } from "./mode-toggle";
-import { useTheme } from "./theme-provider";
 
 type Props = {
 	className?: string;
@@ -48,7 +47,6 @@ const ICON_BUTTON_CLASS = "size-8 p-0 text-gray-500 dark:text-gray-400 hover:tex
 // Las herramientas de la app van como pestañas; lo demás es información o lleva a la web de Girasol
 // y va aparte, en una barra encima. Las dos filas comparten el borde derecho.
 export function Header({ className }: Props) {
-	const { theme } = useTheme();
 	const location = useLocation();
 
 	return (
@@ -92,8 +90,7 @@ export function Header({ className }: Props) {
 						<img
 							src="/logo-girasol.png"
 							alt="Logo Girasol PE"
-							className="block h-11 transition-[filter] duration-300"
-							style={theme !== "light" ? { filter: "brightness(0) invert(1)" } : {}}
+							className="block h-11 transition-[filter] duration-300 dark:brightness-0 dark:invert"
 						/>
 					</a>
 					<picture className="block">
