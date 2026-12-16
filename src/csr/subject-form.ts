@@ -19,8 +19,7 @@ export type PKCS11CSRGenerationParams = CSRGenerationParams & {
 	keyLabel: string;
 };
 
-export const SYSTEM_NAME_HINT =
-	"Aquí va el software o proceso que firma, no la empresa: por ejemplo, «Planillas - Mi Empresa S.A.C.».";
+export const SYSTEM_NAME_HINT = "Aquí va el software o proceso que firma, no la empresa: por ejemplo, «Planillas».";
 
 // Límites y normalización acordados con girasol-ec: se cuentan puntos de código tras NFC
 // (no unidades UTF-16 ni bytes) sobre el valor final de cada atributo del subject.

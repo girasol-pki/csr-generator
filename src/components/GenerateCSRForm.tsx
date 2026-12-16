@@ -281,7 +281,7 @@ export function GenerateCSRForm({
 							<FormItem className="col-span-8">
 								<FormLabel>Nombre del sistema</FormLabel>
 								<FormControl>
-									<Input {...field} placeholder="Planillas - Mi Empresa S.A.C." />
+									<Input {...field} placeholder="Planillas" />
 								</FormControl>
 								<FormDescription>Software o proceso que firma con el certificado.</FormDescription>
 								<FormMessage />
