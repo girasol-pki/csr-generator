@@ -28,7 +28,7 @@ export const pfxFormSchema = z
 	.object({
 		password: z
 			.string()
-			.min(1, "Escribe una contraseña")
+			.min(1, "Asigna una contraseña")
 			.superRefine((value, ctx) => {
 				const count = characterCount(value);
 				if (count > 0 && count < MIN_PASSWORD_CHARS) {

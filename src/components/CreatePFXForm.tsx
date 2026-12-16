@@ -144,7 +144,7 @@ export function CreatePFXForm({
 					name="password"
 					render={({ field, fieldState }) => (
 						<FormItem>
-							<FormLabel>Contraseña del PFX</FormLabel>
+							<FormLabel>Asigna una contraseña al PFX</FormLabel>
 							<FormControl>
 								<Input {...field} type="password" autoComplete="new-password" />
 							</FormControl>

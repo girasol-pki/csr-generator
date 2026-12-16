@@ -26,9 +26,7 @@ describe("pfxFormSchema", () => {
 	});
 
 	it("asks for a password when it is empty", () => {
-		expect(errorsOf(aPfxFormValues({ password: "", confirmation: "" }), "password")).toEqual([
-			"Escribe una contraseña",
-		]);
+		expect(errorsOf(aPfxFormValues({ password: "", confirmation: "" }), "password")).toEqual(["Asigna una contraseña"]);
 	});
 
 	it("says how many characters a short password has", () => {
