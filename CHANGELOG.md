@@ -3,6 +3,10 @@
 Cada sección `## [X.Y.Z]` se publica tal cual como "Novedades de esta versión" en la Microsoft Store
 (máximo 1500 caracteres). El release falla si la versión de `package.json` no tiene sección aquí.
 
+## [1.3.2] - 2026-12-16
+
+- El ejemplo del nombre del sistema ya no incluye la razón social: basta con el software o proceso que firma.
+
 ## [1.3.1] - 2026-12-16
 
 - Nueva herramienta Crear PFX: une el certificado emitido (.cer) con su llave privada (.key) en un archivo PFX protegido con contraseña, y avisa si no corresponden. Todo ocurre en tu equipo.
