@@ -126,8 +126,38 @@ jobs:
           node $script $current msix/release-notes.txt $updated
           if ($LASTEXITCODE -ne 0) { throw "No se pudieron aplicar las notas de versión" }
 
-          msstore submission update $env:PRODUCT_ID $updated
-          if ($LASTEXITCODE -ne 0) { throw "msstore submission update falló ($LASTEXITCODE)" }
+          # La respuesta trae FileUploadUrl, un enlace firmado que permite escribir el paquete, y los
+          # logs de este repo son públicos: se guarda en un archivo y solo se imprime el resumen.
+          $response = Join-Path $env:RUNNER_TEMP "submission-response.txt"
+          msstore submission update $env:PRODUCT_ID $updated > $response
+          $updateExitCode = $LASTEXITCODE
+
+          $summary = Join-Path $env:RUNNER_TEMP "print-submission-summary.cjs"
+          Set-Content -Path $summary -Encoding utf8NoBOM -Value @'
+          const fs = require("fs");
+          const text = fs.readFileSync(process.argv[2], "utf8");
+          // Microsoft lo devuelve siempre, aunque el envío no lleve el campo obsoleto "sales".
+          const ignoredWarnings = ["SalesUnsupportedWarning"];
+          const parsed = (() => {
+            try {
+              return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+            } catch {
+              return null;
+            }
+          })();
+          if (!parsed) {
+            console.log(text.replace(/https?:\/\/\S+/g, "[enlace oculto]"));
+          } else {
+            const { Errors = [], Warnings = [] } = parsed.StatusDetails ?? {};
+            console.log(`Estado del envío: ${parsed.Status}`);
+            for (const { Code, Details } of Errors) console.log(`::error::${Code}: ${Details}`);
+            for (const { Code, Details } of Warnings) {
+              if (!ignoredWarnings.includes(Code)) console.log(`::warning::${Code}: ${Details}`);
+            }
+          }
+          '@
+          node $summary $response
+          if ($updateExitCode -ne 0) { throw "msstore submission update falló ($updateExitCode)" }
 
           msstore submission publish $env:PRODUCT_ID
           if ($LASTEXITCODE -ne 0) { throw "msstore submission publish falló ($LASTEXITCODE)" }
