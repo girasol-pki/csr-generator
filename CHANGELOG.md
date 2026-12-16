@@ -3,6 +3,17 @@
 Cada sección `## [X.Y.Z]` se publica tal cual como "Novedades de esta versión" en la Microsoft Store
 (máximo 1500 caracteres). El release falla si la versión de `package.json` no tiene sección aquí.
 
+## [1.3.0] - 2026-12-16
+
+- Nueva herramienta Crear PFX: une el certificado emitido (.cer) con su llave privada (.key) en un archivo PFX protegido con contraseña, y avisa si no corresponden. Todo ocurre en tu equipo.
+- El formulario pide el nombre del sistema, la razón social, el RUC y el área por separado.
+- El RUC se valida con su dígito verificador.
+- Aviso si el nombre del sistema es igual a la razón social.
+- Nuevos límites, los mismos de la solicitud: área, 80 caracteres; región, 50; provincia, 100. La región no puede llevar guion.
+- Los archivos se guardan con el RUC, el sistema y la fecha en el nombre, y se numeran si ya existen.
+- El CSR generado queda a la vista después de guardarlo.
+- Las herramientas tienen sus propias pestañas, separadas de los enlaces a FirmEasy.
+
 ## [1.2.1] - 2026-11-25
 
 - Organización, nombre común y unidad organizacional aceptan hasta 128 caracteres; la dirección, hasta 256.
