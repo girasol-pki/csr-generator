@@ -38,10 +38,16 @@ Las dependencias van en versión exacta, y pnpm solo instala versiones publicada
    MSIX la leen de ahí.
 3. Commit y push a `main`.
 4. `git tag vX.Y.Z && git push origin vX.Y.Z`
-5. Aprueba el deploy en Actions (environment `microsoft-store`).
+5. Cuando termine **Preparar release para la Microsoft Store**, firma el digest:
+   `./src-tauri/codesign/sign-release.ps1 -Tag vX.Y.Z`. Necesita el certificado de
+   `src-tauri/codesign/firma-codigo.cer` con su llave en el almacén de Windows del usuario. El script
+   lanza **Publicar en Microsoft Store**.
+6. Aprueba el deploy en Actions (environment `microsoft-store`).
 
-El workflow `release-store.yml` compila, arma el MSIX y lo envía a certificación. Falla si el tag no
-coincide con la versión o si falta la sección del CHANGELOG.
+`release-store.yml` compila y deja el digest Authenticode del exe. Falla si el tag no coincide con la
+versión o si falta la sección del CHANGELOG. `release-store-publish.yml` inserta la firma (rechaza una
+que no corresponda a `src-tauri/codesign/firma-codigo.cer`), arma el MSIX y lo envía a certificación.
+La Store firma el paquete; el exe de adentro conserva la firma propia.
 
 **No envíes nada desde Partner Center.** El paquete subido solo se procesa con el commit que hace
 el CI; si envías el borrador desde Partner Center, se publica el paquete anterior.

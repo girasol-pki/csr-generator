@@ -1,16 +1,17 @@
 # Arma el MSIX para la Microsoft Store a partir del binario de `pnpm tauri build --no-bundle`.
-# Sin firmar: la Store firma el paquete al publicarlo.
+# El paquete va sin firmar: la Store lo firma al publicarlo. El exe de adentro conserva su firma.
 #
-# Uso: ./src-tauri/msix/build-msix.ps1 -OutDir out/msix
+# Uso: ./src-tauri/msix/build-msix.ps1 -OutDir out/msix [-Exe ruta\al\exe-firmado.exe]
 param(
-    [Parameter(Mandatory = $true)][string]$OutDir
+    [Parameter(Mandatory = $true)][string]$OutDir,
+    [string]$Exe
 )
 
 $ErrorActionPreference = "Stop"
 
 $msixDir = $PSScriptRoot
 $tauriDir = Split-Path $msixDir -Parent
-$exe = Join-Path $tauriDir "target\release\girasol-csr-generator.exe"
+$exe = if ($Exe) { $Exe } else { Join-Path $tauriDir "target\release\girasol-csr-generator.exe" }
 if (-not (Test-Path $exe)) { throw "No existe $exe; corre antes 'pnpm tauri build --no-bundle'." }
 
 # package.json es la única fuente de la versión (tauri.conf.json la lee de ahí).
@@ -32,7 +33,7 @@ if (Test-Path $layout) { Remove-Item -Recurse -Force $layout }
 
 $appDir = Join-Path $layout "VFS\ProgramFilesX64\Girasol CSR Generator"
 New-Item -ItemType Directory -Force $appDir | Out-Null
-Copy-Item $exe $appDir
+Copy-Item $exe (Join-Path $appDir "girasol-csr-generator.exe")
 Copy-Item -Recurse (Join-Path $msixDir "Assets") $layout
 
 $manifest = (Get-Content (Join-Path $msixDir "AppxManifest.xml") -Raw).Replace("{{VERSION}}", "$appVersion.0")
