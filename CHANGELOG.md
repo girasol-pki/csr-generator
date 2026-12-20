@@ -3,6 +3,11 @@
 Cada sección `## [X.Y.Z]` se publica tal cual como "Novedades de esta versión" en la Microsoft Store
 (máximo 1500 caracteres). El release falla si la versión de `package.json` no tiene sección aquí.
 
+## [1.3.4] - 2026-12-20
+
+- Nuevo diseño de la sección Acerca.
+- El logo ahora se ve bien con el tema claro de Windows.
+
 ## [1.3.3] - 2026-12-16
 
 - Mejoras en los textos de ayuda del formulario.
