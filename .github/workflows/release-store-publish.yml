@@ -123,6 +123,10 @@ jobs:
           msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
           if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure falló ($LASTEXITCODE)" }
 
+          # `msstore publish` borra el envío pendiente. Si un commit anterior falló (CommitFailed),
+          # el motivo solo se ve aquí, antes de borrarlo.
+          msstore submission status $env:PRODUCT_ID 2>&1 | ForEach-Object { "$_" -replace 'https?://\S+', '[enlace oculto]' }
+
           $msix = Get-ChildItem msix -Filter *.msix | Select-Object -First 1
           # --noCommit para poner las notas antes de confirmar. El paquete subido solo se procesa
           # con el commit de la API (`submission publish`): enviar el borrador desde Partner Center
@@ -193,3 +197,12 @@ jobs:
 
           msstore submission publish $env:PRODUCT_ID
           if ($LASTEXITCODE -ne 0) { throw "msstore submission publish falló ($LASTEXITCODE)" }
+
+          # `submission publish` solo inicia el commit. Si Microsoft lo rechaza después, el envío
+          # vuelve a borrador sin avisar (pasó con la 1.3.4): `poll` espera el resultado.
+          $poll = msstore submission poll $env:PRODUCT_ID 2>&1 | ForEach-Object { "$_" }
+          $pollExitCode = $LASTEXITCODE
+          $poll -replace 'https?://\S+', '[enlace oculto]'
+          if ($pollExitCode -ne 0 -or ($poll -match 'CommitFailed')) {
+            throw "El commit del envío falló; el motivo está arriba. No envíes el borrador desde Partner Center."
+          }
