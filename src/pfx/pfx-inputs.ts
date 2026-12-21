@@ -39,9 +39,7 @@ export const droppedInputSchema = z.discriminatedUnion("kind", [
 export type DroppedInput = z.infer<typeof droppedInputSchema>;
 
 export type InputSlot<Summary> =
-	| { status: "empty" }
-	| { status: "loaded"; summary: Summary }
-	| { status: "failed"; message: string };
+	{ status: "empty" } | { status: "loaded"; summary: Summary } | { status: "failed"; message: string };
 
 export const EMPTY_SLOT = { status: "empty" } as const;
 
