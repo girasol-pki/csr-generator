@@ -38,8 +38,7 @@ const generationErrorSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type InvokeFailure =
-	| { kind: "field"; field: keyof FormValues; message: string }
-	| { kind: "general"; message: string };
+	{ kind: "field"; field: keyof FormValues; message: string } | { kind: "general"; message: string };
 
 // Los comandos rechazan con GenerationError; Tauri rechaza con un string si falla antes (p. ej. al deserializar).
 export function parseInvokeError(error: unknown): InvokeFailure {
