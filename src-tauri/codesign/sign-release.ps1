@@ -42,7 +42,7 @@ Write-Host "Tag:       $Tag ($tagSha)"
 Write-Host "Ejecución: $($run.html_url)"
 Write-Host "Digest:    $([Convert]::ToBase64String($digest))"
 Write-Host "Firmará:   $($certificate.Subject)"
-if ((Read-Host "¿Firmar y publicar? (s/N)") -ne "s") { throw "Cancelado." }
+if ((Read-Host "¿Firmar y publicar? (s/N)").Trim() -notin @("s", "y")) { throw "Cancelado." }
 
 $privateKey = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($certificate)
 $signature = $privateKey.SignHash(
